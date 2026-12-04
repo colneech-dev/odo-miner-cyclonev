@@ -201,7 +201,13 @@ static void stats_load(void)
     if (!f) return;
     double best = 0.0;
     unsigned long long blocks = 0;
-    int n = fscanf(f, "%lf %llu", &best, &blocks);
+    /* THIRD FIELD, last_block (unix time), added 2026-12-04: it was not saved
+     * before, so a restart reported last_block=0 and the UI could not say how
+     * long ago a block was found. An old two-field file still loads. */
+    long long last_block = 0;
+    int n = fscanf(f, "%lf %llu %lld", &best, &blocks, &last_block);
+    if (n >= 3 && last_block > 0)
+        g_st.last_block = (time_t)last_block;
     if (n >= 1)
         g_st.best_diff_alltime = best;
     if (n >= 2)
@@ -213,7 +219,8 @@ static void stats_save(void)
 {
     FILE *f = fopen(PIPE_STATS_PATH ".tmp", "w");
     if (!f) return;
-    fprintf(f, "%.6g %" PRIu64 "\n", g_st.best_diff_alltime, g_st.blocks_found);
+    fprintf(f, "%.6g %" PRIu64 " %lld\n", g_st.best_diff_alltime, g_st.blocks_found,
+            (long long)g_st.last_block);
     fclose(f);
     rename(PIPE_STATS_PATH ".tmp", PIPE_STATS_PATH);
 }
